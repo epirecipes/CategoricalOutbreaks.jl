@@ -1,0 +1,22 @@
+name = "CategoricalOutbreaks"
+uuid = "51251efa-fe64-4163-bf38-d48e402e87ce"
+version = "0.1.0"
+authors = ["Simon Frost and contributors"]
+
+[deps]
+Catlab = "134e5e36-593f-5add-ad60-77f754baafbe"
+DataFrames = "a93c6f00-e57d-5684-b7b6-d8193f3e46c0"
+Dates = "ade2ca70-3891-5945-98fb-dc099432e06a"
+Outbreaks = "fdddf56b-78fd-464b-af12-6ba0e2b6df11"
+
+[compat]
+Catlab = "0.16, 0.17"
+DataFrames = "1"
+Outbreaks = "0.3"
+julia = "1.10"
+
+[extras]
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+
+[targets]
+test = ["Test"]

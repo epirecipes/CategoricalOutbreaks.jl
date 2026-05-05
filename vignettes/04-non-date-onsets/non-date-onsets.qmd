@@ -1,0 +1,134 @@
+---
+title: "Non-date onset columns"
+subtitle: "Integer event times and categorical outbreaks"
+format:
+  html:
+    embed-resources: true
+  gfm: default
+  pdf:
+    pdf-engine: xelatex
+    mainfont: "STIX Two Text"
+    mathfont: "STIX Two Math"
+engine: julia
+execute:
+  echo: true
+  warning: false
+---
+
+Some line lists use integer event times rather than calendar dates.
+`LineListACSet` preserves the non-missing onset column type, so integer-day
+outbreak data can still be represented categorically.
+
+```{julia}
+using CategoricalOutbreaks
+using DataFrames
+using Dates: Date
+using Logging: NullLogger, with_logger
+using Outbreaks
+using Plots
+
+default(; linewidth=2, markersize=4, grid=false)
+
+df = norovirus_derbyshire_2001_school()
+
+select(first(df, 8), :class, :start_illness, :end_illness, :day_vomiting)
+```
+
+The dataset contains one row per child in the school, not one row per recorded
+illness onset. Cross-checking the original data shows that `0` is used when no
+illness start day was recorded, so those rows should not be counted as cases at
+time zero.
+
+```{julia}
+DataFrame(
+    measure=[
+        "all children",
+        "positive absence day",
+        "positive illness start",
+        "zero illness start",
+    ],
+    count=[
+        nrow(df),
+        count(>(0), df.day_absent),
+        count(>(0), df.start_illness),
+        count(==(0), df.start_illness),
+    ],
+)
+```
+
+For an illness-onset curve, keep only rows with a positive `start_illness`. The
+`Day` scale is the identity scale, so it works for both dates and integer day
+values.
+
+```{julia}
+onset_df = subset(df, :start_illness => ByRow(>(0)))
+ll = LineListACSet(onset_df; onset=:start_illness)
+daily = ♯(ll, Day)
+
+daily
+```
+
+```{julia}
+plot(
+    daily.day,
+    daily.count;
+    label=false,
+    marker=:circle,
+    xlabel="illness start day",
+    ylabel="cases",
+    title="Norovirus recorded illness starts by day",
+)
+```
+
+Categorical aggregation can summarize the recorded-onset rows by school class.
+
+```{julia}
+by_class = ♯(ll, Class(:class))
+
+by_class
+```
+
+Product scales combine integer-day timing with categorical strata.
+
+```{julia}
+day_by_class = ♯(ll, Day ⊗ Class(:class))
+
+first(day_by_class, 10)
+```
+
+Rows with missing onset values are dropped, preserving only cases that can be
+assigned to a temporal bucket. In interactive use this emits a warning; the
+vignette suppresses it to keep rendered output free of local source paths.
+
+```{julia}
+df_missing = onset_df[1:6, :]
+df_missing.start_illness = Union{Missing, Int}[df_missing.start_illness...]
+df_missing.start_illness[1] = missing
+
+ll_missing = with_logger(NullLogger()) do
+    LineListACSet(df_missing; onset=:start_illness)
+end
+nrow(ll_missing.df)
+```
+
+Aggregated epidemic curves can also be represented directly as ACSets. This is
+useful when the line-list fiber structure is no longer available.
+
+```{julia}
+curve = DataFrame(day=daily.day, cases=daily.count)
+epi_curve_acset = EpiCurveACSet(curve; time=:day, count=:cases)
+
+epi_curve_acset
+```
+
+When working with calendar-date data in code that also imports `Dates`, qualify
+the temporal scales to avoid name conflicts.
+
+```{julia}
+calendar_curve = DataFrame(
+    week=[Date(2020, 1, 1), Date(2020, 1, 8)],
+    cases=[10, 15],
+)
+
+EpiCurveACSet(calendar_curve; time=:week, count=:cases)
+```

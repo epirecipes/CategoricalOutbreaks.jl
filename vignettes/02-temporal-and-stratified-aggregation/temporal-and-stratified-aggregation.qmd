@@ -1,0 +1,89 @@
+---
+title: "Temporal and stratified aggregation"
+subtitle: "Combining time scales and categorical strata"
+format:
+  html:
+    embed-resources: true
+  gfm: default
+  pdf:
+    pdf-engine: xelatex
+    mainfont: "STIX Two Text"
+    mathfont: "STIX Two Math"
+engine: julia
+execute:
+  echo: true
+  warning: false
+---
+
+This vignette shows how temporal scales and categorical scales combine. The
+tensor product `⊗` creates product scales for joint stratification.
+
+```{julia}
+using CategoricalOutbreaks
+using DataFrames
+using Outbreaks
+using Plots
+
+default(; linewidth=2, markersize=4, grid=false)
+
+df = measles_hagelloch_1861()
+ll = LineListACSet(df; onset=:date_of_prodrome)
+```
+
+Daily and weekly epidemic curves are produced by changing only the temporal
+scale.
+
+```{julia}
+daily = ♯(ll, Day)
+weekly = ♯(ll, Week)
+
+first(daily, 6), weekly
+```
+
+```{julia}
+plot(
+    daily.day,
+    daily.count;
+    label="daily",
+    marker=:circle,
+    xlabel="date",
+    ylabel="cases",
+    title="Hagelloch measles onset curve",
+)
+plot!(weekly.week, weekly.count; label="weekly", marker=:square)
+```
+
+Categorical scales can be used alone.
+
+```{julia}
+class_counts = ♯(ll, Class(:class))
+
+class_counts
+```
+
+Use `⊗` to count by a product of time and stratum. Here we count weekly cases by
+school class.
+
+```{julia}
+weekly_by_class = ♯(ll, Week ⊗ Class(:class))
+
+first(weekly_by_class, 10)
+```
+
+Multiple product-scale components can be chained. The result retains one output
+column per scale and a final `count` column.
+
+```{julia}
+month_class_gender = ♯(ll, Month ⊗ Class(:class) ⊗ Stratum(:gender))
+
+first(month_class_gender, 10)
+```
+
+The pipe-friendly helper `aggregate_by` is useful when a workflow first preserves
+fibers and then decides when to count.
+
+```{julia}
+pipe_counts = ll |> aggregate_by(Week ⊗ Class(:class)) |> ♯
+
+pipe_counts == weekly_by_class
+```

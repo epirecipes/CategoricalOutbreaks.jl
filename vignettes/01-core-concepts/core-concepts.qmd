@@ -1,0 +1,86 @@
+---
+title: "Core categorical outbreak concepts"
+subtitle: "Line lists, ACSets, buckets, fibers, and counts"
+format:
+  html:
+    embed-resources: true
+  gfm: default
+  pdf:
+    pdf-engine: xelatex
+    mainfont: "STIX Two Text"
+    mathfont: "STIX Two Math"
+engine: julia
+execute:
+  echo: true
+  warning: false
+---
+
+This vignette introduces the basic data model in `CategoricalOutbreaks.jl`.
+Outbreak data are loaded with `Outbreaks.jl`; categorical structure is added by
+wrapping a line list as an ACSet-backed object.
+
+```{julia}
+using CategoricalOutbreaks
+using DataFrames
+using Outbreaks
+
+df = measles_hagelloch_1861()
+
+select(first(df, 5), :case_ID, :date_of_prodrome, :date_of_rash, :class)
+```
+
+`LineListACSet` records the onset column and keeps the original case rows
+available for later fiber inspection.
+
+```{julia}
+ll = LineListACSet(df; onset=:date_of_prodrome)
+
+ll
+```
+
+The package distinguishes aggregation from counting. Aggregating by week builds a
+`BucketedCases` value: it maps cases to buckets while preserving which cases are
+in each bucket.
+
+```{julia}
+weekly = ll ↓ Week
+
+(
+    bins = length(weekly.bins),
+    cases = nrow(weekly.cases),
+    scales = weekly.scales,
+)
+```
+
+Decategorification, written `♯`, counts the fibers and returns an epidemic curve.
+This is the information-losing step.
+
+```{julia}
+weekly_counts = ♯(weekly)
+
+weekly_counts
+```
+
+The two-step operation can also be written as a one-liner.
+
+```{julia}
+♯(ll, Week) == weekly_counts
+```
+
+Categorical-only aggregation is supported when only a stratification variable is
+needed.
+
+```{julia}
+class_counts = ♯(ll, Class(:class))
+
+class_counts
+```
+
+If `Dates` is loaded, qualify temporal scales to avoid name conflicts with
+`Dates.Week`, `Dates.Month`, and related period types.
+
+```{julia}
+qualified_counts = ♯(ll, CategoricalOutbreaks.Week)
+
+qualified_counts == weekly_counts
+```

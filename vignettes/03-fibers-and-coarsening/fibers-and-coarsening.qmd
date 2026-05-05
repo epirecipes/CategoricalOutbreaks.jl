@@ -1,0 +1,107 @@
+---
+title: "Fibers and functorial coarsening"
+subtitle: "Preserving case identity before counting"
+format:
+  html:
+    embed-resources: true
+  gfm: default
+  pdf:
+    pdf-engine: xelatex
+    mainfont: "STIX Two Text"
+    mathfont: "STIX Two Math"
+engine: julia
+execute:
+  echo: true
+  warning: false
+---
+
+This vignette focuses on the intermediate `BucketedCases` object. It preserves
+the preimage, or fiber, of each bucket before decategorification.
+
+```{julia}
+using CategoricalOutbreaks
+using DataFrames
+using Outbreaks
+using Plots
+
+default(; linewidth=2, markersize=4, grid=false)
+
+df = measles_hagelloch_1861()
+ll = LineListACSet(df; onset=:date_of_prodrome)
+
+weekly = ll ↓ Week
+weekly
+```
+
+`fibers` returns the case rows inside each bucket.
+
+```{julia}
+weekly_fibers = fibers(weekly)
+
+(
+    bins = length(weekly_fibers),
+    cases = sum(nrow.(weekly_fibers)),
+    peak_bin = argmax(nrow.(weekly_fibers)),
+)
+```
+
+Inspecting a fiber answers questions that counts alone cannot answer.
+
+```{julia}
+peak_cases = weekly_fibers[argmax(nrow.(weekly_fibers))]
+
+select(peak_cases, :case_ID, :date_of_prodrome, :date_of_rash, :class)
+```
+
+Counting a bucketed object applies cardinality to each fiber.
+
+```{julia}
+weekly_counts = ♯(weekly)
+
+plot(
+    weekly_counts.week,
+    weekly_counts.count;
+    label=false,
+    marker=:circle,
+    xlabel="week",
+    ylabel="cases",
+    title="Weekly counts from preserved fibers",
+)
+```
+
+Coarsening composes temporal binning maps. Going from weekly buckets to monthly
+buckets does not re-read the original line list.
+
+```{julia}
+monthly_from_weekly = weekly ↓ Month
+monthly_direct = ll ↓ Month
+
+♯(monthly_from_weekly), ♯(monthly_direct)
+```
+
+The two routes produce the same monthly counts.
+
+```{julia}
+♯(monthly_from_weekly) == ♯(monthly_direct)
+```
+
+Coarsening is intentionally one-way. Attempting to map coarser buckets back to a
+finer temporal scale is rejected because it would create misleading labels.
+
+```{julia}
+try
+    monthly_direct ↓ Week
+catch err
+    typeof(err), sprint(showerror, err)
+end
+```
+
+The same composition works for stratified buckets: only the temporal component is
+coarsened, while categorical components are preserved.
+
+```{julia}
+weekly_by_class = ll ↓ (Week ⊗ Class(:class))
+monthly_by_class = weekly_by_class ↓ Month
+
+first(♯(monthly_by_class), 10)
+```
